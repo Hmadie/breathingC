@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apnea Trainer</title>
+<meta name="claude:search" content="A phone-friendly dry-land breath-hold training app with CO₂ and O₂ tables, a guided session timer, a daily streak, XP and weekly progress dots in a Duolingo-like style. It follows a 3-phase, 20-week static apnea plan and recalculates tables from your personal best. Also known as a freediving or static apnea trainer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#14202e;--mut:#5d6b7c;--line:#dde4ee;--pri:#1c7ed6;--pri2:#0b5cab;--ok:#2f9e44;--warn:#e8590c;--hold:#1c7ed6;--rest:#2f9e44;--prep:#7048e8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1621;--card:#17212f;--ink:#e8eef6;--mut:#9aa8ba;--line:#263449;--pri:#4dabf7;--pri2:#74c0fc;--ok:#51cf66;--warn:#ff922b;--hold:#4dabf7;--rest:#51cf66;--prep:#9775fa;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1621;--card:#17212f;--ink:#e8eef6;--mut:#9aa8ba;--line:#263449;--pri:#4dabf7;--pri2:#74c0fc;--ok:#51cf66;--warn:#ff922b;--hold:#4dabf7;--rest:#51cf66;--prep:#9775fa;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100%}
+#app{max-width:480px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mut{color:var(--mut);font-size:14px}
+.stats{display:flex;gap:10px;margin-bottom:14px}
+.stat{flex:1;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;text-align:center}
+.stat b{display:block;font-size:22px}
+.dots{display:flex;justify-content:space-between;margin-top:8px}
+.dot{width:38px;text-align:center;font-size:12px;color:var(--mut)}
+.dot i{display:flex;width:32px;height:32px;margin:0 auto 3px;border-radius:50%;border:2px solid var(--line);align-items:center;justify-content:center;font-style:normal;font-size:15px}
+.dot.done i{background:var(--ok);border-color:var(--ok);color:#fff}
+.dot.today i{border-color:var(--pri)}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;padding:14px 18px;font-weight:700}
+.big{width:100%;background:var(--pri);color:#fff;box-shadow:0 4px 0 var(--pri2);font-size:17px}
+.big:active{transform:translateY(3px);box-shadow:0 1px 0 var(--pri2)}
+.ghost{background:transparent;border:2px solid var(--line);color:var(--ink);padding:10px 14px}
+.tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:6px}
+.tbl td,.tbl th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+.warn{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--card));font-size:14px}
+input[type=text],input[type=time]{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:110px}
+.run{text-align:center;padding-top:10px}
+.phase{font-size:15px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.clock{font-size:92px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;margin:10px 0}
+.bar{height:12px;border-radius:8px;background:var(--line);overflow:hidden;margin:6px 0 16px}
+.bar div{height:100%;width:0;background:var(--pri);transition:width .25s linear}
+.cue{font-size:19px;min-height:56px;margin:0 8px 14px}
+.orb{width:120px;height:120px;border-radius:50%;margin:8px auto;background:var(--prep);opacity:.8;transition:transform 4s linear}
+.banner{background:var(--pri);color:#fff;border-radius:14px;padding:12px;margin-bottom:14px;font-weight:600}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--line);font-size:12px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)};
+var S={start:null,pb:120,log:[],xp:0,remind:"19:00",remindOn:false,hideClock:false};
+function load(){try{var r=localStorage.getItem("apnea1");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}if(!S.start)S.start=ds(new Date())}
+function save(){try{localStorage.setItem("apnea1",JSON.stringify(S))}catch(e){}}
+function ds(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function dt(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2])}
+function fmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+function parse(t){t=String(t).trim();if(t.indexOf(":")>-1){var p=t.split(":");return (+p[0])*60+(+p[1]||0)}return +t||0}
+var DAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function info(d){var days=Math.floor((dt(ds(d))-dt(S.start))/864e5);if(days<0)days=0;var wk=Math.floor(days/7)+1;
+ return{wk:wk,phase:wk<=4?1:wk<=10?2:3,deload:wk%4===0}}
+function kind(d){var w=d.getDay(),i=info(d);if(w===1||w===5)return"co2";if(w===3)return"o2";
+ if(w===6&&i.wk%2===0&&!i.deload)return"max";return"rest"}
+var NAMES={co2:"CO₂ Tolerance Table",o2:"O₂ Adaptation Table",max:"Max Attempt Test",rest:"Rest day",box:"Box Breathing"};
+function build(k,d){var i=info(d),pb=S.pb,steps=[],n,h,r;
+ steps.push({k:"prep",d:i.phase===3?300:180,box:i.phase===3});
+ if(k==="co2"){h=Math.round(pb*.5);var rests=[120,105,90,75,60,45,30];n=i.deload?4:8;
+  for(r=0;r<n;r++){steps.push({k:"hold",d:h,r:r+1,n:n});if(r<n-1)steps.push({k:"rest",d:rests[r]})}}
+ if(k==="o2"){n=i.deload?4:6;var a=Math.round(pb*.375),b=Math.round(pb*.8);
+  for(r=0;r<n;r++){h=Math.round((a+(b-a)*r/(n-1))/5)*5;steps.push({k:"hold",d:h,r:r+1,n:n});if(r<n-1)steps.push({k:"rest",d:120})}}
+ if(k==="box")return[{k:"prep",d:300,box:true}];
+ if(k==="max")return[{k:"prep",d:300,box:true},{k:"max",d:0}];
+ return steps}
+function streak(){var d=new Date(),c=0,has={};S.log.forEach(function(l){has[l.d]=1});
+ var i,t=ds(d);for(i=0;i<400;i++){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()-i),s=ds(x);
+  if(s<S.start)break;if(has[s]){c++;continue}
+  var k=kind(x);if(k==="rest"||k==="max"||i===0)continue;break}return c}
+var run=null,tick=null,ac=null,wl=null;
+function beep(f,l){try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.2;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+l)}catch(e){}}
+function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function home(msg){var now=new Date(),k=kind(now),i=info(now),done=S.log.some(function(l){return l.d===ds(now)}),st=streak();
+ var h='<div class="row" style="margin-bottom:12px"><h1>🫁 Apnea Trainer</h1><span class="tag">Week '+i.wk+' · Phase '+i.phase+(i.deload?" · Deload":"")+'</span></div>';
+ if(msg)h+='<div class="banner">'+msg+'</div>';
+ if(S.remindOn&&!done&&(k==="co2"||k==="o2")&&(now.getHours()*60+now.getMinutes())>=(+S.remind.slice(0,2)*60+ +S.remind.slice(3)))h+='<div class="banner">⏰ It’s past '+S.remind+' — your '+NAMES[k]+' is waiting. Keep the streak alive!</div>';
+ h+='<div class="stats"><div class="stat"><b>🔥 '+st+'</b><span class="mut">streak</span></div><div class="stat"><b>⭐ '+S.xp+'</b><span class="mut">XP</span></div><div class="stat"><b>⏱ '+fmt(S.pb)+'</b><span class="mut">best hold</span></div></div>';
+ h+='<div class="card"><h2>This week</h2><div class="dots">';
+ var mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-((now.getDay()+6)%7));
+ for(var j=0;j<7;j++){var x=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+j),s=ds(x),kd=kind(x),dn=S.log.some(function(l){return l.d===s});
+  h+='<div class="dot'+(dn?" done":"")+(s===ds(now)?" today":"")+'"><i>'+(dn?"✓":kd==="rest"?"·":kd==="max"?"★":"●")+'</i>'+DAYS[x.getDay()]+'</div>'}
+ h+='</div><div class="mut" style="margin-top:8px">● training · ★ max test · · rest</div></div>';
+ h+='<div class="card warn"><b>Safety first.</b> Train lying flat on a bed or mat, on dry land only. Never hyperventilate beforehand. Stop at once if you feel dizzy, tingly or tunnel-visioned. Never train in or near water alone.</div>';
+ if(k==="rest"){h+='<div class="card"><h2>Today: rest 😌</h2><p class="mut">Walk, stretch or take it easy. Rest is part of the plan. Want a calming session anyway?</p><button class="big" data-go="box">Box breathing · 5 min</button></div>'}
+ else{h+='<div class="card"><h2>Today: '+NAMES[k]+'</h2>'+(done?'<p style="color:var(--ok);font-weight:700">✓ Done today. Great work!</p>':'')+preview(k,now)+'<button class="big" data-go="'+k+'" style="margin-top:12px">'+(done?"Train again":"Start session")+'</button></div>'}
+ h+='<div class="card"><h2>Settings</h2><div class="row" style="margin-bottom:10px"><span>Current best hold (m:ss)</span><input type="text" id="pb" value="'+fmt(S.pb)+'"></div>';
+ h+='<div class="row" style="margin-bottom:10px"><span>Daily reminder</span><span><input type="time" id="rt" value="'+S.remind+'"> <input type="checkbox" id="ro"'+(S.remindOn?" checked":"")+'></span></div>';
+ h+='<div class="row" style="margin-bottom:10px"><span>Hide clock during holds</span><input type="checkbox" id="hc"'+(S.hideClock?" checked":"")+'></div>';
+ h+='<p class="mut">Reminders show while the app is open (and as a notification if you allow it). For a true phone alert, also set a daily alarm in your Clock app.</p>';
+ h+='<button class="ghost" id="rs">Restart plan from week 1</button></div>';
+ $("#app").innerHTML=h;
+ document.querySelectorAll("[data-go]").forEach(function(b){b.onclick=function(){ready(b.dataset.go)}});
+ $("#pb").onchange=function(){var v=parse(this.value);if(v>=30&&v<=600){S.pb=v;save()}home()};
+ $("#rt").onchange=function(){S.remind=this.value||"19:00";save();sched()};
+ $("#ro").onchange=function(){S.remindOn=this.checked;save();if(this.checked){try{Notification&&Notification.requestPermission()}catch(e){}}sched()};
+ $("#hc").onchange=function(){S.hideClock=this.checked;save()};
+ $("#rs").onclick=function(){if(this.dataset.s){S.start=ds(new Date());save();home("Plan restarted. Week 1 begins today!")}else{this.dataset.s=1;this.textContent="Tap again to confirm"}}}
+function preview(k,d){var st=build(k,d),h='<table class="tbl"><tr><th>Round</th><th>Hold</th><th>Rest</th></tr>';
+ if(k==="max")return'<p class="mut">One all-out dry hold after 5 minutes of box breathing. Only every second Saturday. Stay calm, stop if anything feels off.</p>';
+ for(var i=0;i<st.length;i++){if(st[i].k==="hold"){var rs=st[i+1]&&st[i+1].k==="rest"?fmt(st[i+1].d):"—";h+='<tr><td>'+st[i].r+'</td><td>'+fmt(st[i].d)+'</td><td>'+rs+'</td></tr>'}}
+ return h+'</table><p class="mut">Starts with '+(st[0].box?"5 min box breathing":"3 min slow breathing")+'. Tables scale from your best hold.</p>'}
+function ready(k){var h='<div class="card"><h2>Ready check</h2><p>Before you start:</p><p>• Lying flat on a bed or mat<br>• On dry land, nowhere near water<br>• No hyperventilating beforehand<br>• Jaw loose, shoulders dropped</p><p class="mut">Stop immediately if you feel dizzy, tingly or tunnel-visioned.</p><button class="big" id="go">I’m lying down and ready</button><button class="ghost" id="bk" style="width:100%;margin-top:10px">Back</button></div>';
+ $("#app").innerHTML=h;$("#bk").onclick=function(){home()};$("#go").onclick=function(){start(k)}}
+function start(k){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
+ try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(function(l){wl=l}).catch(function(){})}catch(e){}
+ run={k:k,steps:build(k,new Date()),i:0,t0:Date.now(),cx:0,last:-1,cyc:-1};draw();clearInterval(tick);tick=setInterval(step,200)}
+function draw(){var s=run.steps[run.i],lab=s.k==="prep"?"Prepare":s.k==="hold"?"Hold · round "+s.r+"/"+s.n:s.k==="rest"?"Recover":"Max hold";
+ var col=s.k==="prep"?"var(--prep)":s.k==="rest"?"var(--rest)":"var(--hold)";
+ var h='<div class="run"><div class="mut">'+NAMES[run.k]+'</div><div class="phase" style="color:'+col+'">'+lab+'</div><div class="clock" id="clk">0:00</div><div class="bar"><div id="bar" style="background:'+col+'"></div></div><div class="cue" id="cue"></div>';
+ if(s.k==="prep"&&s.box)h+='<div class="orb" id="orb"></div>';
+ if(s.k==="hold"||s.k==="max")h+='<button class="big" id="cx" style="background:var(--prep);box-shadow:0 4px 0 #4c2fb0">Contraction <span id="cn">'+run.cx+'</span></button><div style="height:10px"></div>';
+ h+='<button class="ghost" id="nx" style="width:100%;margin-bottom:10px">'+(s.k==="max"?"Stop hold":s.k==="hold"?"End hold early":"Skip")+'</button><button class="ghost" id="q" style="width:100%">Quit session</button></div>';
+ $("#app").innerHTML=h;run.t0=Date.now();run.last=-1;
+ if($("#cx"))$("#cx").onclick=function(){run.cx++;$("#cn").textContent=run.cx;buzz(15)};
+ $("#nx").onclick=function(){next()};$("#q").onclick=function(){stop();home()}}
+function cue(s,left){var e=run.steps[run.i];
+ if(e.k==="prep"){if(e.box){var c=Math.floor((e.d-left)/4)%4,t=["Inhale… 4","Hold… 4","Exhale… 4","Hold… 4"][c];var o=$("#orb");if(o&&run.cyc!==c){run.cyc=c;o.style.transform=c===0?"scale(1.5)":c===2?"scale(1)":o.style.transform}return t}return"Breathe slowly into your belly. Relax everything."}
+ if(e.k==="rest"){return left>(e.d-12)?"Hook breaths: 3 sharp, strong recovery breaths. Then breathe calmly.":left<=15?"Get ready. Relax, then one slow belly-then-chest breath.":"Breathe calmly through your nose."}
+ if(e.k==="hold")return S.hideClock?"Count contractions, not seconds.":"Stay soft. Relax jaw, shoulders, hands.";
+ return"Relax. Stop whenever you feel you should."}
+function step(){if(!run)return;var s=run.steps[run.i],el=(Date.now()-run.t0)/1000,left=s.d-el;
+ if(s.k==="max"){var c=$("#clk");if(c)c.textContent=S.hideClock?"·":fmt(el);var q=$("#cue");if(q)q.textContent=cue(s,0);return}
+ var shown=s.k==="hold"&&S.hideClock?"· · ·":fmt(Math.ceil(left));$("#clk").textContent=shown;
+ $("#bar").style.width=Math.min(100,el/s.d*100)+"%";$("#cue").textContent=cue(s,left);
+ var sec=Math.ceil(left);if(sec!==run.last){run.last=sec;if(sec<=3&&sec>0)beep(660,.1)}
+ if(left<=0)next()}
+function next(){var s=run.steps[run.i];
+ if(s.k==="max"){var el=Math.round((Date.now()-run.t0)/1000);return finish(el)}
+ beep(880,.35);buzz([200,100,200]);run.i++;if(run.i>=run.steps.length)return finish();draw()}
+function stop(){clearInterval(tick);tick=null;run=null;try{wl&&wl.release();wl=null}catch(e){}}
+function finish(maxs){var k=run.k,cx=run.cx,msg="";var xp=k==="box"?10:25;
+ if(maxs){xp=40;if(maxs>S.pb){S.pb=maxs;msg="🏆 New personal best: "+fmt(maxs)+". Your tables just got harder!"}else msg="Max hold: "+fmt(maxs)+". Best stays "+fmt(S.pb)+"."}
+ S.log.push({d:ds(new Date()),k:k,cx:cx,max:maxs||0});S.xp+=xp;save();stop();beep(988,.5);
+ var st=streak();$("#app").innerHTML='<div class="card" style="text-align:center"><div style="font-size:64px">🎉</div><h1>Session complete!</h1><p>+'+xp+' XP · 🔥 '+st+' day streak</p>'+(cx?'<p class="mut">Contractions counted in the last hold: '+cx+'</p>':'')+(msg?'<p><b>'+msg+'</b></p>':'')+'<p class="mut">Breathe normally and rest. Hydrate.</p><button class="big" id="ok">Continue</button></div>';
+ $("#ok").onclick=function(){home(msg)}}
+var rt=null;function sched(){clearTimeout(rt);if(!S.remindOn)return;var n=new Date(),t=new Date(n.getFullYear(),n.getMonth(),n.getDate(),+S.remind.slice(0,2),+S.remind.slice(3));
+ if(t<=n)t=new Date(t.getTime()+864e5);rt=setTimeout(function(){var k=kind(new Date());if(k!=="rest"&&!S.log.some(function(l){return l.d===ds(new Date())})){try{if(Notification.permission==="granted")new Notification("Time to train 🫁",{body:"Today: "+NAMES[k]})}catch(e){}if(!run)home()}sched()},t-n)}
+load();home();sched();
+})();
+</script>
+</body>
+</html>
